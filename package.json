@@ -1,0 +1,17 @@
+{
+  "name": "taskmarket-live-visualizer",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "license": "MIT",
+  "description": "Read-only live market visualizer for Taskmarket (Tempo 4217 & Base 8453), hosted on Cloudflare Workers.",
+  "scripts": {
+    "dev": "node local-server.mjs",
+    "test": "node test/verify.mjs",
+    "build:assets": "node scripts/bundle-assets.mjs",
+    "deploy": "npx wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
