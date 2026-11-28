@@ -2,7 +2,7 @@
 // and per-view 1200x630 Open Graph PNG share cards.
 // Served from our own origin with 7-day immutable Edge caching (zero browser calls to external CDNs).
 
-const ASSET_REF = 'main';
+const ASSET_REF = '7431917';
 const RAW_BASE = `https://raw.githubusercontent.com/mazhic87/taskmarket-live-visualizer/${ASSET_REF}/assets`;
 
 export const ASSET_ROUTES = {
