@@ -123,7 +123,7 @@ export default {
           // Client gracefully retries /api/overview if transient upstream error
         }
 
-        const html = renderHtmlPage({
+        const html = await renderHtmlPage({
           origin,
           repoUrl: REPO_URL,
           view,

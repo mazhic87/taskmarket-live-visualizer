@@ -6,6 +6,7 @@ const ASSET_REF = 'main';
 const RAW_BASE = `https://raw.githubusercontent.com/mazhic87/taskmarket-live-visualizer/${ASSET_REF}/assets`;
 
 export const ASSET_ROUTES = {
+  '/assets/page.html': { path: '/page.html', mime: 'text/html; charset=utf-8' },
   '/assets/styles.css': { path: '/styles.css', mime: 'text/css; charset=utf-8' },
   '/assets/client.js': { path: '/client.js', mime: 'application/javascript; charset=utf-8' },
   '/assets/taskmarket-lockup.png': { path: '/brand/taskmarket-lockup.png', mime: 'image/png' },
