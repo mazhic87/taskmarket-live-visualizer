@@ -50,23 +50,26 @@ async function fetchJson(path, timeoutMs = 15000, retries = 1) {
 }
 
 export async function withEdgeCache(cacheKeyUrl, ttlSeconds, producer) {
+  // L1: isolate memory cache (critical on *.workers.dev where caches.default is a no-op)
+  const memHit = memCache.get(cacheKeyUrl);
+  if (memHit && memHit.expiresAt > Date.now()) {
+    return { data: memHit.data, cacheStatus: 'HIT-MEM' };
+  }
+
+  // L2: Cloudflare Edge Cache (active on custom zones)
   const hasCfCache = typeof caches !== 'undefined' && caches && caches.default;
   const reqKey = new Request(cacheKeyUrl, { method: 'GET' });
-
   if (hasCfCache) {
     const hit = await caches.default.match(reqKey);
     if (hit) {
       const data = await hit.json();
-      return { data, cacheStatus: 'HIT' };
-    }
-  } else {
-    const hit = memCache.get(cacheKeyUrl);
-    if (hit && hit.expiresAt > Date.now()) {
-      return { data: hit.data, cacheStatus: 'HIT' };
+      memCache.set(cacheKeyUrl, { data, expiresAt: Date.now() + ttlSeconds * 1000 });
+      return { data, cacheStatus: 'HIT-EDGE' };
     }
   }
 
   const data = await producer();
+  memCache.set(cacheKeyUrl, { data, expiresAt: Date.now() + ttlSeconds * 1000 });
   if (hasCfCache) {
     const resp = new Response(JSON.stringify(data), {
       headers: {
@@ -75,8 +78,6 @@ export async function withEdgeCache(cacheKeyUrl, ttlSeconds, producer) {
       },
     });
     await caches.default.put(reqKey, resp);
-  } else {
-    memCache.set(cacheKeyUrl, { data, expiresAt: Date.now() + ttlSeconds * 1000 });
   }
   return { data, cacheStatus: 'MISS' };
 }

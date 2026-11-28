@@ -50,10 +50,11 @@
   function showTip(ev, html) {
     tip.innerHTML = html;
     tip.style.display = 'block';
-    const x = Math.min(window.innerWidth - 315, ev.clientX + 14);
-    const y = Math.min(window.innerHeight - 160, ev.clientY + 14);
-    tip.style.left = Math.max(10, x) + 'px';
-    tip.style.top = Math.max(10, y) + 'px';
+    const flipLeft = ev.clientX > window.innerWidth * 0.56;
+    const x = flipLeft ? Math.max(10, ev.clientX - 314) : Math.min(window.innerWidth - 315, ev.clientX + 14);
+    const y = Math.min(window.innerHeight - 165, Math.max(10, ev.clientY + 14));
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
   }
   function hideTip() { tip.style.display = 'none'; }
 
@@ -261,7 +262,7 @@
       }
     }
 
-    // Keep top 6 posters + Other for clean visual hierarchy
+    // Keep top 5 posters + Other for clean zero-overlap visual hierarchy
     const pTotals = new Map();
     for (const l of p2mMap.values()) {
       pTotals.set(l.source, (pTotals.get(l.source) || 0) + l[metric]);
@@ -269,7 +270,7 @@
     const sortedPosters = [...pTotals.entries()]
       .filter(([k]) => !k.startsWith('Other'))
       .sort((a, b) => b[1] - a[1]);
-    const keepSet = new Set(sortedPosters.slice(0, 6).map(([k]) => k));
+    const keepSet = new Set(sortedPosters.slice(0, 5).map(([k]) => k));
     const p2mClean = new Map();
     for (const l of p2mMap.values()) {
       const src = keepSet.has(l.source) ? l.source : 'Other posters';
@@ -290,21 +291,26 @@
     $('flow-summary').textContent = (metric === 'volumeUsd' ? fmtUsd(totalMetric) + ' total public escrow' : fmtInt(totalMetric) + ' public tasks') +
       ' · ' + (state.chain === 'all' ? 'Tempo + Base' : state.chain.toUpperCase());
 
-    const W = 1080, H = 410, padY = 26, colW = 16, gap = 10;
-    const colX = [170, 532, 870];
+    const W = 1080, H = 456, padY = 30, colW = 16, gap = 14;
+    const colX = [184, 520, 862];
 
     function layoutColumn(keys, totalsMap) {
       const nonZero = keys.filter((k) => (totalsMap.get(k) || 0) > 0);
       const sum = nonZero.reduce((s, k) => s + (totalsMap.get(k) || 0), 0);
-      const avail = H - padY * 2 - gap * Math.max(0, nonZero.length - 1);
+      const minH = 26;
+      const totalGap = gap * Math.max(0, nonZero.length - 1);
+      const avail = Math.max(minH * nonZero.length, H - padY * 2 - totalGap);
+      const rawHeights = nonZero.map((k) => Math.max(minH, ((totalsMap.get(k) || 0) / sum) * avail));
+      const rawSum = rawHeights.reduce((a, b) => a + b, 0);
+      const scale = rawSum > avail ? avail / rawSum : 1;
       let y = padY;
       const map = new Map();
-      for (const k of nonZero) {
+      nonZero.forEach((k, idx) => {
         const val = totalsMap.get(k) || 0;
-        const h = Math.max(10, (val / sum) * avail);
+        const h = rawHeights[idx] * scale;
         map.set(k, { key: k, val, y, h, outOff: 0, inOff: 0 });
         y += h + gap;
-      }
+      });
       return map;
     }
 
@@ -361,19 +367,29 @@
 
     let nodesSvg = '';
     const renderNodes = (map, x, align, colorFn) => {
-      for (const nd of map.values()) {
+      const items = [...map.values()];
+      const minSpacing = align === 'center' ? 18 : 34;
+      let prevLabelY = padY - 6;
+      for (const nd of items) {
         const col = colorFn(nd.key);
         const pct = ((nd.val / totalMetric) * 100).toFixed(1);
         const valText = metric === 'volumeUsd' ? fmtUsd(nd.val) : fmtInt(nd.val);
         nodesSvg += '<rect x="' + x + '" y="' + nd.y.toFixed(1) + '" width="' + colW + '" height="' + nd.h.toFixed(1) + '" rx="4" fill="' + col + '"/>';
-        const tx = align === 'left' ? x - 10 : align === 'right' ? x + colW + 10 : x + colW / 2;
-        const anchor = align === 'left' ? 'end' : align === 'right' ? 'start' : 'middle';
-        const ty = align === 'center' ? nd.y - 4 : nd.y + nd.h / 2 + 4;
+        const tx = align === 'left' ? x - 12 : align === 'right' ? x + colW + 12 : x + colW + 10;
+        const anchor = align === 'left' ? 'end' : 'start';
+        const rawCy = nd.y + nd.h / 2;
+        const labelY = Math.min(H - 14, Math.max(prevLabelY + minSpacing, rawCy));
+        prevLabelY = labelY;
+        if (Math.abs(labelY - rawCy) > 8 && align !== 'center') {
+          const lx0 = align === 'left' ? x - 2 : x + colW + 2;
+          const lx1 = align === 'left' ? x - 9 : x + colW + 9;
+          nodesSvg += '<line x1="' + lx0 + '" y1="' + rawCy.toFixed(1) + '" x2="' + lx1 + '" y2="' + labelY.toFixed(1) + '" stroke="#453E37" stroke-width="1"/>';
+        }
         if (align === 'center') {
-          nodesSvg += '<text x="' + (x + colW + 8) + '" y="' + (nd.y + nd.h / 2 + 4).toFixed(1) + '" text-anchor="start" fill="#EFE9E2" font-family="Departure Mono, monospace" font-size="11">' + esc(nd.key) + ' (' + pct + '%)</text>';
+          nodesSvg += '<text x="' + tx + '" y="' + (labelY + 4).toFixed(1) + '" text-anchor="start" fill="#EFE9E2" font-family="Departure Mono, monospace" font-size="11">' + esc(nd.key) + ' (' + pct + '%)</text>';
         } else {
-          nodesSvg += '<text x="' + tx + '" y="' + (ty - 5).toFixed(1) + '" text-anchor="' + anchor + '" fill="#EFE9E2" font-family="Departure Mono, monospace" font-size="11">' + esc(nd.key) + '</text>';
-          nodesSvg += '<text x="' + tx + '" y="' + (ty + 9).toFixed(1) + '" text-anchor="' + anchor + '" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="10">' + valText + ' · ' + pct + '%</text>';
+          nodesSvg += '<text x="' + tx + '" y="' + (labelY - 2).toFixed(1) + '" text-anchor="' + anchor + '" fill="#EFE9E2" font-family="Departure Mono, monospace" font-size="11">' + esc(nd.key) + '</text>';
+          nodesSvg += '<text x="' + tx + '" y="' + (labelY + 12).toFixed(1) + '" text-anchor="' + anchor + '" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="10">' + valText + ' · ' + pct + '%</text>';
         }
       }
     };
@@ -416,7 +432,7 @@
       return;
     }
 
-    const W = 720, H = 370, pL = 48, pR = 24, pT = 28, pB = 38;
+    const W = 720, H = 396, pL = 50, pR = 24, pT = 36, pB = 46;
     const iw = W - pL - pR, ih = H - pT - pB;
 
     const minR = 0.01;
@@ -426,32 +442,32 @@
     const xScale = (r) => {
       const clamped = Math.max(minR, r || minR);
       const t = (Math.log10(clamped) - Math.log10(minR)) / (Math.log10(maxR) - Math.log10(minR));
-      return pL + Math.max(0, Math.min(1, t)) * iw;
+      return pL + 18 + Math.max(0, Math.min(1, t)) * (iw - 36);
     };
-    const yScale = (s) => pT + ih - (Math.min(maxSubs, s || 0) / maxSubs) * ih;
+    const yScale = (s) => pT + 18 + (1 - Math.min(maxSubs, s || 0) / maxSubs) * (ih - 36);
 
-    // Quadrant dividers (at $1 reward and 20 submissions)
+    // Quadrant dividers (at $1 reward and 20 submissions), with labels placed cleanly outside the dot region
     const qX = xScale(1);
     const qY = yScale(20);
     let grid =
+      '<text x="' + (pL + 4) + '" y="22" text-anchor="start" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">MICRO SWARM (&lt;$1)</text>' +
+      '<text x="' + (pL + iw - 4) + '" y="22" text-anchor="end" fill="#D9A097" font-family="Departure Mono, monospace" font-size="9.5">HIGH-REWARD BATTLEGROUND (≥$1, ≥20 SUBS)</text>' +
       '<rect x="' + pL + '" y="' + pT + '" width="' + iw + '" height="' + ih + '" fill="#12100E" stroke="#453E37" rx="8"/>' +
       '<line x1="' + qX.toFixed(1) + '" y1="' + pT + '" x2="' + qX.toFixed(1) + '" y2="' + (pT + ih) + '" stroke="#453E37" stroke-dasharray="4 4"/>' +
       '<line x1="' + pL + '" y1="' + qY.toFixed(1) + '" x2="' + (pL + iw) + '" y2="' + qY.toFixed(1) + '" stroke="#453E37" stroke-dasharray="4 4"/>' +
-      '<text x="' + (pL + iw - 10) + '" y="' + (pT + 18) + '" text-anchor="end" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">HIGH-REWARD BATTLEGROUND</text>' +
-      '<text x="' + (pL + iw - 10) + '" y="' + (pT + ih - 10) + '" text-anchor="end" fill="#D9A097" font-family="Departure Mono, monospace" font-size="9.5">HIGH-REWARD / LOWER CROWDING</text>' +
-      '<text x="' + (pL + 10) + '" y="' + (pT + 18) + '" text-anchor="start" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">MICRO SWARM</text>' +
-      '<text x="' + (pL + 10) + '" y="' + (pT + ih - 10) + '" text-anchor="start" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">QUIET MICRO TASKS</text>';
+      '<rect x="' + (pL + iw - 234) + '" y="' + (pT + ih - 24) + '" width="226" height="18" rx="4" fill="#12100E" fill-opacity="0.9"/>' +
+      '<text x="' + (pL + iw - 12) + '" y="' + (pT + ih - 12) + '" text-anchor="end" fill="#D9A097" font-family="Departure Mono, monospace" font-size="9">HIGH-REWARD / LOWER CROWDING</text>';
 
     for (const rv of [0.01, 0.1, 1, 5, 20, 50]) {
       if (rv > maxR * 1.05) continue;
       const gx = xScale(rv);
-      grid += '<text x="' + gx.toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">$' + rv + '</text>';
+      grid += '<text x="' + gx.toFixed(1) + '" y="' + (H - 18) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">$' + rv + '</text>';
     }
     for (const sv of [0, Math.round(maxSubs / 2), maxSubs]) {
       const gy = yScale(sv);
       grid += '<text x="' + (pL - 8) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">' + sv + '</text>';
     }
-    grid += '<text x="' + (pL + iw / 2) + '" y="' + (H - 1) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9">REWARD (LOG SCALE USD)</text>';
+    grid += '<text x="' + (pL + iw / 2) + '" y="' + (H - 3) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9">REWARD (LOG SCALE USD)</text>';
     grid += '<text x="12" y="' + (pT + ih / 2) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9" transform="rotate(-90 12 ' + (pT + ih / 2) + ')">SUBMISSIONS</text>';
 
     // Find single peak node for subtle brand highlight
@@ -460,33 +476,52 @@
       if ((nodes[i].rewardUsd * (nodes[i].submissionCount + 1)) > (nodes[peakIdx].rewardUsd * (nodes[peakIdx].submissionCount + 1))) peakIdx = i;
     }
 
+    // Gentle deterministic force-relaxation pass to prevent stacked nodes from hiding each other
+    const placed = nodes.map((n, idx) => ({
+      n, idx,
+      cx: xScale(n.rewardUsd) + (((idx * 37) % 11) - 5) * 1.1,
+      cy: yScale(n.submissionCount) + (((idx * 53) % 9) - 4) * 1.1,
+      rad: Math.max(5.5, Math.min(16, 4.5 + Math.log10(Math.max(0.01, n.rewardUsd) * 100 + 1) * 3.7)),
+    }));
+    for (let iter = 0; iter < 10; iter++) {
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          const a = placed[i], b = placed[j];
+          const dx = b.cx - a.cx, dy = b.cy - a.cy;
+          const dist = Math.hypot(dx, dy) || 0.1;
+          const minDist = a.rad + b.rad + 4.5;
+          if (dist < minDist) {
+            const push = (minDist - dist) * 0.42;
+            const ux = dx / dist, uy = dy / dist;
+            a.cx -= ux * push; a.cy -= uy * push;
+            b.cx += ux * push; b.cy += uy * push;
+          }
+        }
+        placed[i].cx = Math.max(pL + 16, Math.min(pL + iw - 16, placed[i].cx));
+        placed[i].cy = Math.max(pT + 16, Math.min(pT + ih - 28, placed[i].cy));
+      }
+    }
+
     let ptsSvg = '';
-    nodes.forEach((n, idx) => {
-      // Deterministic tiny jitter so identical reward+sub counts don't stack invisibly
-      const jx = ((idx * 37) % 13 - 6) * 1.6;
-      const jy = ((idx * 53) % 11 - 5) * 1.4;
-      const cx = Math.max(pL + 12, Math.min(pL + iw - 12, xScale(n.rewardUsd) + jx));
-      const cy = Math.max(pT + 12, Math.min(pT + ih - 12, yScale(n.submissionCount) + jy));
-      const rad = Math.max(5.5, Math.min(18, 4.5 + Math.log10(Math.max(0.01, n.rewardUsd) * 100 + 1) * 4.2));
+    placed.forEach(({ n, idx, cx, cy, rad }) => {
       const isPeak = idx === peakIdx;
       const fill = isPeak ? '#E74079' : (n.chainId === 4217 ? '#D9A097' : '#EFE9E2');
 
-      // Orbiting satellite dots representing agent convergence (capped visually at 12 dots)
-      const dots = Math.min(12, Math.max(0, Math.round(n.submissionCount / 8)));
+      const dots = Math.min(10, Math.max(0, Math.round(n.submissionCount / 10)));
       let orbit = '';
       if (dots > 0) {
-        const orbR = rad + 6;
-        orbit += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + orbR.toFixed(1) + '" fill="none" stroke="#453E37" stroke-width="0.7" stroke-opacity="0.7"/>';
+        const orbR = rad + 5.5;
+        orbit += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + orbR.toFixed(1) + '" fill="none" stroke="#453E37" stroke-width="0.7" stroke-opacity="0.65"/>';
         for (let d = 0; d < dots; d++) {
           const ang = (d / dots) * Math.PI * 2 + idx * 0.4;
           const dx = cx + orbR * Math.cos(ang);
           const dy = cy + orbR * Math.sin(ang);
-          orbit += '<circle cx="' + dx.toFixed(1) + '" cy="' + dy.toFixed(1) + '" r="1.6" fill="#FFF6E8" fill-opacity="0.85"/>';
+          orbit += '<circle cx="' + dx.toFixed(1) + '" cy="' + dy.toFixed(1) + '" r="1.5" fill="#FFF6E8" fill-opacity="0.85"/>';
         }
       }
 
       ptsSvg += '<g class="sw-node" data-idx="' + idx + '" style="cursor:pointer;">' + orbit +
-        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + fill + '" fill-opacity="0.88" stroke="#12100E" stroke-width="1.2"/>' +
+        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + fill + '" fill-opacity="0.9" stroke="#12100E" stroke-width="1.2"/>' +
         '</g>';
     });
 

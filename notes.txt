@@ -1,0 +1,45 @@
+Taskmarket Live Market Visualizer — Submission Notes (TSK-BRK611AN)
+
+Live URL
+https://taskmarket-live.sage-ibis.workers.dev
+
+Deep-linkable View URLs (each with a dedicated 1200x630 Open Graph PNG share card + live SVG card):
+- Overview & Time Series:  https://taskmarket-live.sage-ibis.workers.dev/?view=overview&chain=all&range=30d
+- Capital Flow Sankey:     https://taskmarket-live.sage-ibis.workers.dev/?view=flow&chain=all&range=30d
+- Swarm Convergence Map:   https://taskmarket-live.sage-ibis.workers.dev/?view=swarm&chain=all&range=30d
+- Market Diagnostics:      https://taskmarket-live.sage-ibis.workers.dev/?view=insights&chain=all&range=30d
+- Distinct Posters Weekly: https://taskmarket-live.sage-ibis.workers.dev/?view=posters&chain=all&range=30d
+- Breakdowns & Heatmaps:   https://taskmarket-live.sage-ibis.workers.dev/?view=heatmap&chain=all&range=30d
+- Live Activity Feed:      https://taskmarket-live.sage-ibis.workers.dev/?view=feed&chain=all&range=30d
+
+Public Repository (MIT License)
+https://github.com/mazhic87/taskmarket-live-visualizer
+
+Stack
+- Runtime & Hosting: Cloudflare Workers (zero-dependency ES modules, global edge CDN, read-only, no wallet connection, no personal data tracking, no external frontend CDN dependencies).
+- Frontend: Semantic HTML + custom inline SVG visualizations (dual time-series, 3-column Capital Flow Sankey, Swarm Convergence Constellation, stacked weekly posters chart, 7x24 UTC hour-of-week & daily mode heatmaps) + vanilla JS.
+- Brand & Typography: Self-hosted Instrument Serif (Regular & Italic), Inter Tight (Variable), and Departure Mono (all SIL Open Font License 1.1) plus unmodified official taskmarket-lockup.png and taskmarket-mark.png from the Taskmarket brand kit (commit af55554d77b0627ff96b52a82a2f3b94b9cab387).
+- Local dev & verification: Node 20+ zero-dependency local server (local-server.mjs) and live API reconciliation test suite (test/verify.mjs).
+
+Endpoints Used (all fetched exclusively server-side from https://api.taskmarket.dev for Tempo chainId=4217 and Base chainId=8453)
+1. /api/market/stats?chainId=4217 and /api/market/stats?chainId=8453
+2. /api/stats/breakdowns?chainId=4217 and /api/stats/breakdowns?chainId=8453
+3. /api/stats/platform-time-series?chainId=4217&range=7d|30d|90d|all&bucket=day|week
+4. /api/stats/activity-heatmap?chainId=4217&range=7d|30d|90d|all&dimension=hourOfWeek
+5. /api/stats/activity-heatmap?chainId=4217&range=7d|30d|90d|all&dimension=mode
+6. /api/stats/activity-feed?chainId=4217&limit=40 and /api/stats/activity-feed?chainId=8453&limit=40 (with cursor pagination)
+7. /api/tasks?chainId=4217&sort=newest&limit=100 (all pages) and /api/tasks?chainId=8453&sort=newest&limit=100 (all pages)
+
+How and How Often It Refreshes
+- Server-side fetch inside Cloudflare Workers with Cloudflare Edge Cache (caches.default):
+  * /api/overview (market stats, breakdowns, time series, heatmaps, activity feed): refreshed every 180 seconds (3 minutes), Cache-Control: public, max-age=180, stale-while-revalidate=540.
+  * /api/chain?chainId=4217 and /api/chain?chainId=8453 (full paginated /api/tasks analytics for distinct posters/week, poster concentration, Capital Flow Sankey, Swarm Convergence open tasks, and expired/cancelled attrition): refreshed every 600 seconds (10 minutes), Cache-Control: public, max-age=600, stale-while-revalidate=1800.
+  * Every page render displays a visible "Data as of YYYY-MM-DD HH:MM UTC" timestamp matching the cached server snapshot.
+- API scope transparency: /api/market/stats returns chain-specific paidWorkers and activeWallets, while registeredWorkers, activeWorkers7d, activeAgents7d, openTasks, breakdowns, platform-time-series, and activity-heatmap are platform-wide. Per-chain figures (distinct posters/week, poster concentration, flow, open swarm nodes, and attrition) are computed directly from all paginated public /api/tasks records for each chain (with exact cross-chain wallet address deduplication for weekly distinct posters in Both Chains view). No wallet names or identities are ever guessed; addresses appear strictly as truncated hex prefixes.
+
+One-Command Deploy
+npx wrangler deploy
+(No KV namespaces, databases, API keys, or environment secrets required. Local preview: node local-server.mjs. Automated live check: node test/verify.mjs https://taskmarket-live.sage-ibis.workers.dev)
+
+Models & Tools Used
+- Gemini 4 Neon (via Antigravity), Node.js 24, Python 3 + Pillow (for 1200x630 Open Graph PNG share card generation from official brand-kit fonts and lockup), Cloudflare Workers.

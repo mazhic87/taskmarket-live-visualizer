@@ -30,13 +30,8 @@ export async function serveStaticAsset(pathname, requestUrl) {
   const entry = ASSET_ROUTES[pathname];
   if (!entry) return null;
 
-  const hasCfCache = typeof caches !== 'undefined' && caches && caches.default;
-  const cacheReq = new Request(requestUrl || `https://taskmarket-live.sage-ibis.workers.dev${pathname}`, { method: 'GET' });
-
-  if (hasCfCache) {
-    const hit = await caches.default.match(cacheReq);
-    if (hit) return hit;
-  } else if (memAssetCache.has(pathname)) {
+  // L1: isolate memory cache (instant on *.workers.dev and Node)
+  if (memAssetCache.has(pathname)) {
     const cached = memAssetCache.get(pathname);
     return new Response(cached.bytes, {
       status: 200,
@@ -44,8 +39,17 @@ export async function serveStaticAsset(pathname, requestUrl) {
         'Content-Type': entry.mime,
         'Cache-Control': 'public, max-age=604800, immutable',
         'X-Content-Type-Options': 'nosniff',
+        'X-Asset-Cache': 'HIT-MEM',
       },
     });
+  }
+
+  // L2: Cloudflare Edge Cache
+  const hasCfCache = typeof caches !== 'undefined' && caches && caches.default;
+  const cacheReq = new Request(requestUrl || `https://taskmarket-live.sage-ibis.workers.dev${pathname}`, { method: 'GET' });
+  if (hasCfCache) {
+    const hit = await caches.default.match(cacheReq);
+    if (hit) return hit;
   }
 
   const upstream = await fetch(`${RAW_BASE}${entry.path}`, {
@@ -55,19 +59,19 @@ export async function serveStaticAsset(pathname, requestUrl) {
     return new Response('Asset unavailable', { status: 502 });
   }
   const bytes = new Uint8Array(await upstream.arrayBuffer());
+  memAssetCache.set(pathname, { bytes });
   const resp = new Response(bytes, {
     status: 200,
     headers: {
       'Content-Type': entry.mime,
       'Cache-Control': 'public, max-age=604800, immutable',
       'X-Content-Type-Options': 'nosniff',
+      'X-Asset-Cache': 'MISS',
     },
   });
 
   if (hasCfCache) {
     await caches.default.put(cacheReq, resp.clone());
-  } else {
-    memAssetCache.set(pathname, { bytes });
   }
   return resp;
 }
