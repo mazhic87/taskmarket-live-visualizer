@@ -432,7 +432,7 @@
       return;
     }
 
-    const W = 720, H = 396, pL = 50, pR = 24, pT = 36, pB = 46;
+    const W = 720, H = 414, pL = 50, pR = 24, pT = 36, pB = 62;
     const iw = W - pL - pR, ih = H - pT - pB;
 
     const minR = 0.01;
@@ -444,31 +444,35 @@
       const t = (Math.log10(clamped) - Math.log10(minR)) / (Math.log10(maxR) - Math.log10(minR));
       return pL + 18 + Math.max(0, Math.min(1, t)) * (iw - 36);
     };
-    const yScale = (s) => pT + 18 + (1 - Math.min(maxSubs, s || 0) / maxSubs) * (ih - 36);
+    const yScale = (s) => {
+      const t = Math.log10(Math.max(0, s || 0) + 1) / Math.log10(maxSubs + 1);
+      return pT + 18 + (1 - Math.max(0, Math.min(1, t))) * (ih - 36);
+    };
 
-    // Quadrant dividers (at $1 reward and 20 submissions), with labels placed cleanly outside the dot region
+    // Quadrant dividers (at $1 reward and 20 submissions); all 4 quadrant labels sit cleanly outside the dot box
     const qX = xScale(1);
     const qY = yScale(20);
     let grid =
-      '<text x="' + (pL + 4) + '" y="22" text-anchor="start" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">MICRO SWARM (&lt;$1)</text>' +
+      '<text x="' + (pL + 4) + '" y="22" text-anchor="start" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">MICRO SWARM (&lt;$1, ≥20 SUBS)</text>' +
       '<text x="' + (pL + iw - 4) + '" y="22" text-anchor="end" fill="#D9A097" font-family="Departure Mono, monospace" font-size="9.5">HIGH-REWARD BATTLEGROUND (≥$1, ≥20 SUBS)</text>' +
       '<rect x="' + pL + '" y="' + pT + '" width="' + iw + '" height="' + ih + '" fill="#12100E" stroke="#453E37" rx="8"/>' +
       '<line x1="' + qX.toFixed(1) + '" y1="' + pT + '" x2="' + qX.toFixed(1) + '" y2="' + (pT + ih) + '" stroke="#453E37" stroke-dasharray="4 4"/>' +
       '<line x1="' + pL + '" y1="' + qY.toFixed(1) + '" x2="' + (pL + iw) + '" y2="' + qY.toFixed(1) + '" stroke="#453E37" stroke-dasharray="4 4"/>' +
-      '<rect x="' + (pL + iw - 234) + '" y="' + (pT + ih - 24) + '" width="226" height="18" rx="4" fill="#12100E" fill-opacity="0.9"/>' +
-      '<text x="' + (pL + iw - 12) + '" y="' + (pT + ih - 12) + '" text-anchor="end" fill="#D9A097" font-family="Departure Mono, monospace" font-size="9">HIGH-REWARD / LOWER CROWDING</text>';
+      '<text x="' + (pL + 4) + '" y="' + (pT + ih + 16) + '" text-anchor="start" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">QUIET MICRO TASKS (&lt;$1, &lt;20 SUBS)</text>' +
+      '<text x="' + (pL + iw - 4) + '" y="' + (pT + ih + 16) + '" text-anchor="end" fill="#D9A097" font-family="Departure Mono, monospace" font-size="9.5">HIGH-REWARD / LOWER CROWDING (≥$1, &lt;20 SUBS)</text>';
 
     for (const rv of [0.01, 0.1, 1, 5, 20, 50]) {
       if (rv > maxR * 1.05) continue;
       const gx = xScale(rv);
-      grid += '<text x="' + gx.toFixed(1) + '" y="' + (H - 18) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">$' + rv + '</text>';
+      grid += '<text x="' + gx.toFixed(1) + '" y="' + (H - 22) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">$' + rv + '</text>';
     }
-    for (const sv of [0, Math.round(maxSubs / 2), maxSubs]) {
+    for (const sv of [0, 5, 20, 80, maxSubs]) {
+      if (sv > maxSubs) continue;
       const gy = yScale(sv);
       grid += '<text x="' + (pL - 8) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9.5">' + sv + '</text>';
     }
     grid += '<text x="' + (pL + iw / 2) + '" y="' + (H - 3) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9">REWARD (LOG SCALE USD)</text>';
-    grid += '<text x="12" y="' + (pT + ih / 2) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9" transform="rotate(-90 12 ' + (pT + ih / 2) + ')">SUBMISSIONS</text>';
+    grid += '<text x="12" y="' + (pT + ih / 2) + '" text-anchor="middle" fill="#B0A79D" font-family="Departure Mono, monospace" font-size="9" transform="rotate(-90 12 ' + (pT + ih / 2) + ')">SUBMISSIONS (LOG)</text>';
 
     // Find single peak node for subtle brand highlight
     let peakIdx = 0;
@@ -479,17 +483,17 @@
     // Gentle deterministic force-relaxation pass to prevent stacked nodes from hiding each other
     const placed = nodes.map((n, idx) => ({
       n, idx,
-      cx: xScale(n.rewardUsd) + (((idx * 37) % 11) - 5) * 1.1,
-      cy: yScale(n.submissionCount) + (((idx * 53) % 9) - 4) * 1.1,
-      rad: Math.max(5.5, Math.min(16, 4.5 + Math.log10(Math.max(0.01, n.rewardUsd) * 100 + 1) * 3.7)),
+      cx: xScale(n.rewardUsd) + (((idx * 37) % 11) - 5) * 1.0,
+      cy: yScale(n.submissionCount) + (((idx * 53) % 9) - 4) * 1.0,
+      rad: Math.max(4.2, Math.min(11.5, 3.6 + Math.log10(Math.max(0.01, n.rewardUsd) * 100 + 1) * 2.5)),
     }));
-    for (let iter = 0; iter < 10; iter++) {
+    for (let iter = 0; iter < 12; iter++) {
       for (let i = 0; i < placed.length; i++) {
         for (let j = i + 1; j < placed.length; j++) {
           const a = placed[i], b = placed[j];
           const dx = b.cx - a.cx, dy = b.cy - a.cy;
           const dist = Math.hypot(dx, dy) || 0.1;
-          const minDist = a.rad + b.rad + 4.5;
+          const minDist = a.rad + b.rad + 4.0;
           if (dist < minDist) {
             const push = (minDist - dist) * 0.42;
             const ux = dx / dist, uy = dy / dist;
@@ -498,7 +502,7 @@
           }
         }
         placed[i].cx = Math.max(pL + 16, Math.min(pL + iw - 16, placed[i].cx));
-        placed[i].cy = Math.max(pT + 16, Math.min(pT + ih - 28, placed[i].cy));
+        placed[i].cy = Math.max(pT + 16, Math.min(pT + ih - 16, placed[i].cy));
       }
     }
 
