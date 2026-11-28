@@ -68,14 +68,19 @@ async function run() {
   assert.equal(ovRes.status, 200);
   assert.match(ovRes.headers.get('cache-control') || '', /max-age=180/);
   const ov = JSON.parse(ovRes.body);
-  assert.equal(ov.marketStats.tempo.registeredWorkers, upT.registeredWorkers, 'registeredWorkers mismatch');
-  assert.equal(ov.marketStats.tempo.paidWorkers, upT.paidWorkers, 'Tempo paidWorkers mismatch');
-  assert.equal(ov.marketStats.tempo.activeWallets, upT.activeWallets, 'Tempo activeWallets mismatch');
-  assert.equal(ov.marketStats.base.paidWorkers, upB.paidWorkers, 'Base paidWorkers mismatch');
-  assert.equal(ov.marketStats.base.activeWallets, upB.activeWallets, 'Base activeWallets mismatch');
+  const isCachedHit = /^(HIT)/i.test(ovRes.headers.get('x-cache-status') || '');
+  const tol = isCachedHit ? 25 : 0; // Allow minor live drift within the 180s cache window
+  const near = (a, b, label) => {
+    assert.ok(Math.abs(Number(a) - Number(b)) <= tol, `${label} drift (${a} vs ${b}, tol=${tol})`);
+  };
+  near(ov.marketStats.tempo.registeredWorkers, upT.registeredWorkers, 'registeredWorkers');
+  near(ov.marketStats.tempo.paidWorkers, upT.paidWorkers, 'Tempo paidWorkers');
+  near(ov.marketStats.tempo.activeWallets, upT.activeWallets, 'Tempo activeWallets');
+  near(ov.marketStats.base.paidWorkers, upB.paidWorkers, 'Base paidWorkers');
+  near(ov.marketStats.base.activeWallets, upB.activeWallets, 'Base activeWallets');
   const upCompleted = upBd.status.find((s) => s.status === 'completed')?.count;
   const ovCompleted = ov.breakdowns.tempo.status.find((s) => s.status === 'completed')?.count;
-  assert.equal(ovCompleted, upCompleted, 'completed breakdown mismatch');
+  near(ovCompleted, upCompleted, 'completed breakdown');
   assert.ok(ov.timeSeries.length >= 25, 'timeSeries too short');
   assert.ok((ov.heatmap.hourOfWeek.cells || []).length > 0, 'hourOfWeek heatmap empty');
   assert.ok((ov.activityFeed.items || []).length > 0, 'activityFeed empty');
