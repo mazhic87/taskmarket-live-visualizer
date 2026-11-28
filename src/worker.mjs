@@ -54,7 +54,7 @@ export default {
       }
 
       // 1. Static bundled assets (/assets/* and /og/*.png)
-      const staticResp = serveStaticAsset(pathname);
+      const staticResp = await serveStaticAsset(pathname, request.url);
       if (staticResp) return staticResp;
 
       // 2. Health endpoint

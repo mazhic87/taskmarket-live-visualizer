@@ -23,19 +23,30 @@ export function normalizeBucket(b, range) {
   return range === 'all' ? 'week' : 'day';
 }
 
-async function fetchJson(path, timeoutMs = 12000) {
+async function fetchJson(path, timeoutMs = 15000, retries = 1) {
   const url = `${API_BASE}${path}`;
-  const res = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'taskmarket-live-visualizer/1.0',
-    },
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) {
-    throw new Error(`Upstream ${res.status} for ${path}`);
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'taskmarket-live-visualizer/1.0',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) {
+        throw new Error(`Upstream ${res.status} for ${path}`);
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
   }
-  return res.json();
+  throw lastErr;
 }
 
 export async function withEdgeCache(cacheKeyUrl, ttlSeconds, producer) {
