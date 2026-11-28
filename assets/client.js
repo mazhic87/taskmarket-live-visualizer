@@ -1,7 +1,4 @@
-// Browser client script bundled cleanly into src/ui.mjs.
-// Zero external libraries, zero tracking, zero requests to api.taskmarket.dev (same-origin Worker APIs only).
-
-export const CLIENT_JS = String.raw`(function () {
+(function () {
   const BOOT = window.__BOOT__ || {};
   const state = {
     view: BOOT.view || 'overview',
@@ -1030,4 +1027,4 @@ export const CLIENT_JS = String.raw`(function () {
     const el = document.getElementById(state.view);
     if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 120);
   }
-})();`;
+})();

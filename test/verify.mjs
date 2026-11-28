@@ -49,9 +49,12 @@ async function run() {
   console.log(`[PASS] HTML shell (${home.ms}ms), OG tags, brand lockup, footer disclaimer, zero banned words`);
 
   // 3. Static assets & all 7 OG PNGs
-  for (const p of ['/assets/taskmarket-lockup.png', '/assets/DepartureMono-Regular.woff2', '/assets/InstrumentSerif-Regular.ttf', '/og/overview.png', '/og/flow.png', '/og/swarm.png', '/og/posters.png']) {
+  for (const p of ['/assets/styles.css', '/assets/client.js', '/assets/taskmarket-lockup.png', '/assets/DepartureMono-Regular.woff2', '/assets/InstrumentSerif-Regular.ttf', '/og/overview.png', '/og/flow.png', '/og/swarm.png', '/og/posters.png']) {
     const r = await get(p);
     assert.equal(r.status, 200, `Asset ${p} failed`);
+    if (p === '/assets/client.js') {
+      assert.ok(!r.body.includes('api.taskmarket.dev'), 'client.js must NEVER fetch api.taskmarket.dev directly');
+    }
   }
   console.log('[PASS] Bundled brand fonts, lockup PNG, and per-view 1200x630 OG PNG cards');
 

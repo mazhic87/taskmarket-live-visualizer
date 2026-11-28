@@ -2,10 +2,12 @@
 // and per-view 1200x630 Open Graph PNG share cards.
 // Served from our own origin with 7-day immutable Edge caching (zero browser calls to external CDNs).
 
-const ASSET_COMMIT = 'eb3838f';
-const RAW_BASE = `https://raw.githubusercontent.com/mazhic87/taskmarket-live-visualizer/${ASSET_COMMIT}/assets`;
+const ASSET_REF = 'main';
+const RAW_BASE = `https://raw.githubusercontent.com/mazhic87/taskmarket-live-visualizer/${ASSET_REF}/assets`;
 
 export const ASSET_ROUTES = {
+  '/assets/styles.css': { path: '/styles.css', mime: 'text/css; charset=utf-8' },
+  '/assets/client.js': { path: '/client.js', mime: 'application/javascript; charset=utf-8' },
   '/assets/taskmarket-lockup.png': { path: '/brand/taskmarket-lockup.png', mime: 'image/png' },
   '/assets/taskmarket-mark.png': { path: '/brand/taskmarket-mark.png', mime: 'image/png' },
   '/assets/DepartureMono-Regular.woff2': { path: '/brand/DepartureMono-Regular.woff2', mime: 'font/woff2' },
